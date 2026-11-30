@@ -137,8 +137,10 @@ button:disabled {
     border: 1px solid #444;
     border-radius: 12px;
     padding: 24px;
-    width: 600px;
-    height: 720px;
+    width: 90%;
+    max-width: 900px;
+    height: 90vh;
+    max-height: 900px;
     position: relative;
     animation: slideUp 0.3s ease-out;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -184,8 +186,11 @@ button:disabled {
 }
 
 .rank-info img {
+    display: block;
     width: 40px;
     height: 40px;
+    object-fit: contain;
+    flex-shrink: 0;
 }
 
 .winrate-info {
@@ -206,6 +211,72 @@ button:disabled {
     color: #aaa;
     margin-top: 6px;
     text-align: center;
+}
+
+.top-heroes-info {
+    background-color: #2a2a2a;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+    border-left: 4px solid #ff4d4d;
+}
+
+.top-heroes-info h3 {
+    color: #fff;
+    padding-bottom: 10px;
+    margin: 0;
+    font-size: 16px;
+}
+
+.top-heroes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.top-hero-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid #333;
+}
+
+.top-hero-row:last-child {
+    border-bottom: none;
+}
+
+.top-hero-row img {
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background-color: #1b1b1b;
+}
+
+.top-hero-name {
+    flex: 1;
+    color: #fff;
+    font-size: 14px;
+    font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.top-hero-games {
+    color: #aaa;
+    font-size: 12px;
+    min-width: 50px;
+    text-align: right;
+}
+
+.top-hero-rate {
+    font-size: 14px;
+    font-weight: bold;
+    min-width: 55px;
+    text-align: right;
 }
 
 .match-list {
