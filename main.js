@@ -140,13 +140,17 @@ function openModal(playerId) {
         }),
         fetch("https://api.opendota.com/api/players/" + playerId + "/wl").then(function (r) {
             return r.json()
+        }),
+        fetch("https://api.opendota.com/api/players/" + playerId + "/heroes").then(function (r) {
+            return r.json()
         })
     ])
         .then(function (responses) {
             const profile = responses[0]
             const matches = responses[1]
             const wl = responses[2]
-            showPlayerInfo(profile, matches, wl)
+            const heroStats = responses[3]
+            showPlayerInfo(profile, matches, wl, heroStats)
         })
         .catch(function (err) {
             console.log(err)
@@ -157,7 +161,7 @@ function openModal(playerId) {
         })
 }
 
-function showPlayerInfo(profile, matches, wl) {
+function showPlayerInfo(profile, matches, wl, heroStats) {
     let nick = "Игрок"
     if (profile.profile && profile.profile.personaname) {
         nick = profile.profile.personaname
@@ -231,6 +235,8 @@ function showPlayerInfo(profile, matches, wl) {
     }
 
     modalContent.appendChild(rankBox)
+
+    renderTopHeroes(heroStats)
 
     const matchesTitle = document.createElement("h3")
     matchesTitle.textContent = "Последние матчи"
@@ -326,6 +332,77 @@ function showPlayerInfo(profile, matches, wl) {
     }
 
     modalContent.appendChild(matchList)
+}
+
+function renderTopHeroes(heroStats) {
+    if (!Array.isArray(heroStats) || heroStats.length === 0) {
+        return
+    }
+
+    const sorted = heroStats
+        .filter(function (h) {
+            return h.games > 0 && heroes[h.hero_id]
+        })
+        .sort(function (a, b) {
+            return b.games - a.games
+        })
+        .slice(0, 5)
+
+    if (sorted.length === 0) {
+        return
+    }
+
+    const box = document.createElement("div")
+    box.className = "top-heroes-info"
+
+    const title = document.createElement("h3")
+    title.textContent = "Топ героев"
+    box.appendChild(title)
+
+    const list = document.createElement("div")
+    list.className = "top-heroes-list"
+
+    for (let i = 0; i < sorted.length; i++) {
+        const stat = sorted[i]
+        const hero = heroes[stat.hero_id]
+        const games = stat.games
+        const wins = stat.win || 0
+        const winRate = games > 0 ? (wins / games) * 100 : 0
+        const isBad = winRate < 50
+        const color = isBad ? "#f44336" : "#4caf50"
+
+        const row = document.createElement("div")
+        row.className = "top-hero-row"
+
+        const img = document.createElement("img")
+        img.src = hero.icon
+        img.alt = hero.name
+        img.onerror = function () {
+            this.style.display = "none"
+        }
+        row.appendChild(img)
+
+        const nameSpan = document.createElement("span")
+        nameSpan.className = "top-hero-name"
+        nameSpan.textContent = hero.name
+        row.appendChild(nameSpan)
+
+        const gamesSpan = document.createElement("span")
+        gamesSpan.className = "top-hero-games"
+        gamesSpan.textContent = games + " игр"
+        row.appendChild(gamesSpan)
+
+        const rateSpan = document.createElement("span")
+        rateSpan.className = "top-hero-rate"
+        rateSpan.style.color = color
+        rateSpan.textContent = winRate.toFixed(1) + "%"
+        row.appendChild(rateSpan)
+
+        list.appendChild(row)
+    }
+
+    box.appendChild(list)
+    modalContent.appendChild(box)
 }
 
 function loadMatchDetails(matchId, container, playerSlot) {
