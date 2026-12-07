@@ -1,11 +1,13 @@
 const searchButton = document.getElementById("searchButton");
+const proMatchesButton = document.getElementById("proMatchesButton");
 const playerNameInput = document.getElementById("playerNameInput");
-const results = document.getElementById("results");
-const loading = document.getElementById("loading");
-const error = document.getElementById("error");
-const modal = document.getElementById("modal");
+const resultsBlock = document.getElementById("results");
+const proMatchesBlock = document.getElementById("proMatches");
+const loadingText = document.getElementById("loading");
+const errorText = document.getElementById("error");
+const modalOverlay = document.getElementById("modal");
 const modalContent = document.getElementById("modalContent");
-const modalClose = document.getElementById("modalClose");
+const modalCloseButton = document.getElementById("modalClose");
 
 const rankNames = [
     "Нет ранга",
@@ -23,386 +25,511 @@ const heroes = {};
 
 fetch("https://api.opendota.com/api/heroes")
     .then(function (response) {
-        return response.json()
+        return response.json();
     })
     .then(function (data) {
-        for (const hero of data) {
+        for (let i = 0; i < data.length; i++) {
+            const hero = data[i];
             heroes[hero.id] = {
                 name: hero.localized_name,
                 icon: "https://api.opendota.com" + hero.icon
-            }
+            };
         }
+        console.log("Героев загружено:", Object.keys(heroes).length);
     })
-    .catch(function (err) {
-        console.log("Не удалось загрузить героев", err)
-    })
+    .catch(function (error) {
+        console.log("Не удалось загрузить героев", error);
+    });
 
-searchButton.onclick = function () {
-    const name = playerNameInput.value.trim()
+searchButton.addEventListener("click", function () {
+    handleSearch();
+});
+
+playerNameInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+        handleSearch();
+    }
+});
+
+function handleSearch() {
+    const name = playerNameInput.value.trim();
 
     if (name === "") {
-        error.textContent = "Введите имя игрока"
-        return
+        errorText.textContent = "Введите имя игрока";
+        return;
     }
 
-    error.textContent = ""
-    results.replaceChildren()
-    loading.style.display = "block"
-    searchButton.disabled = true
+    errorText.textContent = "";
+    resultsBlock.replaceChildren();
+    proMatchesBlock.replaceChildren();
+    loadingText.style.display = "block";
+    searchButton.disabled = true;
 
-    const url = "https://api.opendota.com/api/search?q=" + encodeURIComponent(name) + "&limit=10"
+    const url = "https://api.opendota.com/api/search?q=" + encodeURIComponent(name) + "&limit=10";
 
     fetch(url)
         .then(function (response) {
             if (!response.ok) {
                 throw new Error("Ошибка сервера");
             }
-            return response.json()
+            return response.json();
         })
         .then(function (data) {
-            loading.style.display = "none"
-            searchButton.disabled = false
+            loadingText.style.display = "none";
+            searchButton.disabled = false;
 
             if (!Array.isArray(data)) {
-                error.textContent = "Ошибка"
-                return
+                errorText.textContent = "Ошибка";
+                return;
             }
 
             if (data.length === 0) {
-                const empty = document.createElement("p")
-                empty.textContent = "Ничего не найдено"
-                results.appendChild(empty)
-                return
+                showEmptyMessage(resultsBlock, "Ничего не найдено");
+                return;
             }
 
-            for (let i = 0; i < data.length; i++) {
-                const player = data[i]
-
-                const card = document.createElement("div")
-                card.className = "player"
-                card.style.cursor = "pointer"
-
-                const playerId = player.account_id
-
-                card.onclick = function () {
-                    openModal(playerId)
-                }
-
-                const img = document.createElement("img")
-                img.src = player.avatarfull
-                img.onerror = function () {
-                    this.src = "https://via.placeholder.com/50"
-                }
-
-                const info = document.createElement("div")
-
-                const nick = document.createElement("h3")
-                nick.textContent = player.personaname || "Скрытый игрок"
-
-                const id = document.createElement("p")
-                id.textContent = "ID: " + player.account_id
-
-                info.appendChild(nick)
-                info.appendChild(id)
-                card.appendChild(img)
-                card.appendChild(info)
-                results.appendChild(card)
-            }
+            renderPlayers(data, resultsBlock);
         })
-        .catch(function (err) {
-            loading.style.display = "none"
-            searchButton.disabled = false
-            error.textContent = "Ошибка при поиске"
-            console.log(err)
-        })
+        .catch(function (error) {
+            loadingText.style.display = "none";
+            searchButton.disabled = false;
+            errorText.textContent = "Ошибка при поиске";
+            console.log(error);
+        });
 }
 
-playerNameInput.onkeydown = function (event) {
-    if (event.key === "Enter") {
-        searchButton.click()
+function renderPlayers(players, container) {
+    for (let i = 0; i < players.length; i++) {
+        const player = players[i];
+        const card = createPlayerCard(player);
+        container.appendChild(card);
     }
-};
+}
 
-function openModal(playerId) {
-    modal.style.display = "flex"
+function createPlayerCard(player) {
+    const card = document.createElement("div");
+    card.className = "player";
 
-    modalContent.replaceChildren()
-    const loadingText = document.createElement("p")
-    loadingText.textContent = "Загрузка..."
-    modalContent.appendChild(loadingText)
+    const avatar = document.createElement("img");
+    avatar.src = player.avatarfull;
+    avatar.onerror = function () {
+        this.src = "https://via.placeholder.com/50";
+    };
+
+    const info = document.createElement("div");
+
+    const nickname = document.createElement("h3");
+    nickname.textContent = player.personaname || "Скрытый игрок";
+
+    const idText = document.createElement("p");
+    idText.textContent = "ID: " + player.account_id;
+
+    info.appendChild(nickname);
+    info.appendChild(idText);
+
+    card.appendChild(avatar);
+    card.appendChild(info);
+
+    card.addEventListener("click", function () {
+        openPlayerModal(player.account_id);
+    });
+
+    return card;
+}
+
+proMatchesButton.addEventListener("click", function () {
+    handleProMatches();
+});
+
+function handleProMatches() {
+    resultsBlock.replaceChildren();
+    proMatchesBlock.replaceChildren();
+    errorText.textContent = "";
+    loadingText.style.display = "block";
+    proMatchesButton.disabled = true;
+
+    fetch("https://api.opendota.com/api/proMatches?limit=10")
+        .then(function (response) {
+            return response.json();
+        })
+        .then(function (matches) {
+            loadingText.style.display = "none";
+            proMatchesButton.disabled = false;
+
+            if (!Array.isArray(matches)) {
+                errorText.textContent = "Ошибка ответа";
+                return;
+            }
+
+            if (matches.length === 0) {
+                showEmptyMessage(proMatchesBlock, "Профессиональные матчи не найдены");
+                return;
+            }
+
+            renderProMatches(matches, proMatchesBlock);
+        })
+        .catch(function (error) {
+            loadingText.style.display = "none";
+            proMatchesButton.disabled = false;
+            errorText.textContent = "Ошибка загрузки про-матчей";
+            console.log(error);
+        });
+}
+
+function renderProMatches(matches, container){
+    for (let i = 0; i < matches.length; i++) {
+        const match = matches[i];
+        const card = createProMatchCard(match);
+        container.appendChild(card);
+    }
+}
+
+function createProMatchCard(match) {
+    const card = document.createElement("div");
+    card.className = "pro-match-item";
+
+    const league = document.createElement("div");
+    league.className = "pro-match-league";
+    league.textContent = match.league_name || "Unknown League";
+
+    const teams = document.createElement("div");
+    teams.className = "pro-match-teams";
+
+    const radiant = document.createElement("span");
+    radiant.textContent = match.radiant_name || "Radiant";
+    if (match.radiant_win) {
+        radiant.classList.add("winner");
+    }
+
+    const versus = document.createElement("span");
+    versus.className = "vs";
+    versus.textContent = "vs";
+
+    const dire = document.createElement("span");
+    dire.textContent = match.dire_name || "Dire";
+    if (!match.radiant_win) {
+        dire.classList.add("winner");
+    }
+
+    teams.appendChild(radiant);
+    teams.appendChild(versus);
+    teams.appendChild(dire);
+
+    const info = document.createElement("div");
+    info.className = "pro-match-info";
+
+    const score = document.createElement("span");
+    score.className = "score";
+    score.textContent = match.radiant_score + " : " + match.dire_score;
+
+    const date = new Date(match.start_time * 1000);
+    const dateText = document.createElement("span");
+    dateText.textContent = date.toLocaleDateString() + " " +
+        date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    info.appendChild(score);
+    info.appendChild(dateText);
+
+    card.appendChild(league);
+    card.appendChild(teams);
+    card.appendChild(info);
+
+    card.addEventListener("click", function () {
+        openMatchModal(match.match_id);
+    });
+
+    return card;
+}
+
+function openPlayerModal(playerId){
+    modalOverlay.style.display = "flex";
+    modalContent.replaceChildren();
+
+    const loading = document.createElement("p");
+    loading.textContent = "Загрузка...";
+    modalContent.appendChild(loading);
+
+    const profileUrl = "https://api.opendota.com/api/players/" + playerId;
+    const matchesUrl = "https://api.opendota.com/api/players/" + playerId + "/recentMatches";
+    const wlUrl = "https://api.opendota.com/api/players/" + playerId + "/wl";
+    const heroesUrl = "https://api.opendota.com/api/players/" + playerId + "/heroes";
 
     Promise.all([
-        fetch("https://api.opendota.com/api/players/" + playerId).then(function (r) {
-            return r.json()
-        }),
-        fetch("https://api.opendota.com/api/players/" + playerId + "/recentMatches").then(function (r) {
-            return r.json()
-        }),
-        fetch("https://api.opendota.com/api/players/" + playerId + "/wl").then(function (r) {
-            return r.json()
-        }),
-        fetch("https://api.opendota.com/api/players/" + playerId + "/heroes").then(function (r) {
-            return r.json()
-        })
+        fetch(profileUrl).then(function (r) { return r.json(); }),
+        fetch(matchesUrl).then(function (r) { return r.json(); }),
+        fetch(wlUrl).then(function (r) { return r.json(); }),
+        fetch(heroesUrl).then(function (r) { return r.json(); })
     ])
         .then(function (responses) {
-            const profile = responses[0]
-            const matches = responses[1]
-            const wl = responses[2]
-            const heroStats = responses[3]
-            showPlayerInfo(profile, matches, wl, heroStats)
+            const profile = responses[0];
+            const matches = responses[1];
+            const wl = responses[2];
+            const heroStats = responses[3];
+            renderPlayerProfile(profile, matches, wl, heroStats);
         })
-        .catch(function (err) {
-            console.log(err)
-            modalContent.replaceChildren()
-            const errText = document.createElement("p")
-            errText.textContent = "Не удалось загрузить данные игрока"
-            modalContent.appendChild(errText)
-        })
+        .catch(function (error) {
+            console.log(error);
+            modalContent.replaceChildren();
+            const errorMessage = document.createElement("p");
+            errorMessage.textContent = "Не удалось загрузить данные игрока";
+            modalContent.appendChild(errorMessage);
+        });
 }
 
-function showPlayerInfo(profile, matches, wl, heroStats) {
-    let nick = "Игрок"
-    if (profile.profile && profile.profile.personaname) {
-        nick = profile.profile.personaname
-    }
+function renderPlayerProfile(profile, matches, wl, heroStats){
+    modalContent.replaceChildren();
 
-    modalContent.replaceChildren()
+    const nickname = (profile.profile && profile.profile.personaname) || "Игрок";
 
-    const title = document.createElement("h2")
-    title.textContent = nick
-    modalContent.appendChild(title)
+    const title = document.createElement("h2");
+    title.textContent = nickname;
+    modalContent.appendChild(title);
 
     if (wl && (wl.win > 0 || wl.lose > 0)) {
-        const wins = wl.win || 0
-        const loses = wl.lose || 0
-        const total = wins + loses
-        const winRate = total > 0 ? (wins / total) * 100 : 0
-        const isBad = winRate < 50
-        const color = isBad ? "#f44336" : "#4caf50"
-
-        const winrateBox = document.createElement("div")
-        winrateBox.className = "winrate-info"
-
-        const chartDiv = document.createElement("div")
-        chartDiv.className = "winrate-chart"
-        chartDiv.id = "winrate-chart-" + Date.now()
-
-        winrateBox.appendChild(chartDiv)
-
-        const sub = document.createElement("div")
-        sub.className = "winrate-sub"
-        sub.textContent = "Побед: " + wins + " • Поражений: " + loses + " • Всего: " + total
-
-        winrateBox.appendChild(sub)
-        modalContent.appendChild(winrateBox)
-
-        renderWinrateChart(chartDiv.id, winRate, color)
+        renderWinrate(wl);
     }
 
-    const rankBox = document.createElement("div")
-    rankBox.className = "rank-info"
+    renderRank(profile);
 
-    const rankTier = profile.rank_tier
-
-    if (rankTier) {
-        const rankNumber = Math.floor(rankTier / 10)
-        const stars = rankTier % 10
-        const rankName = rankNames[rankNumber] || "Неизвестный ранг"
-
-        const iconUrl = rankName + ".png"
-
-        const rankImg = document.createElement("img")
-        rankImg.src = iconUrl
-        rankImg.alt = "Ранг"
-        rankImg.onerror = function () {
-            this.style.display = "none"
-        }
-        rankBox.appendChild(rankImg)
-
-        const rankTextWrap = document.createElement("div")
-        const rankLabel = document.createElement("strong")
-        rankLabel.textContent = "Ранг: "
-        rankTextWrap.appendChild(rankLabel)
-        rankTextWrap.appendChild(
-            document.createTextNode(rankName + " (" + stars + "★)")
-        )
-        rankBox.appendChild(rankTextWrap)
-    } else {
-        const noRank = document.createElement("div")
-        noRank.textContent = "Ранг: не откалиброван"
-        rankBox.appendChild(noRank)
+    if (Array.isArray(heroStats) && heroStats.length > 0) {
+        renderTopHeroes(heroStats);
     }
 
-    modalContent.appendChild(rankBox)
+    renderRecentMatches(matches);
+}
 
-    renderTopHeroes(heroStats)
+function renderWinrate(wl){
+    const wins = wl.win || 0;
+    const loses = wl.lose || 0;
+    const total = wins + loses;
+    const winrate = total > 0 ? (wins / total) * 100 : 0;
 
-    const matchesTitle = document.createElement("h3")
-    matchesTitle.textContent = "Последние матчи"
-    modalContent.appendChild(matchesTitle)
-
-    const matchList = document.createElement("div")
-    matchList.className = "match-list"
-
-    if (matches && matches.length > 0) {
-        const lastMatches = matches.slice(0, 10)
-
-        for (let i = 0; i < lastMatches.length; i++) {
-            const match = lastMatches[i]
-
-            let heroName = "Герой #" + match.hero_id
-            let heroIcon = ""
-            if (heroes[match.hero_id]) {
-                heroName = heroes[match.hero_id].name
-                heroIcon = heroes[match.hero_id].icon
-            }
-
-            let win = false
-            if (match.player_slot < 128) {
-                win = match.radiant_win
-            } else {
-                win = !match.radiant_win
-            }
-
-            let resultClass = "loss"
-            let resultText = "Поражение"
-            if (win) {
-                resultClass = "win"
-                resultText = "Победа"
-            }
-
-            const item = document.createElement("details")
-            item.className = "match-item " + resultClass
-
-            const summary = document.createElement("summary")
-
-            const heroSpan = document.createElement("span")
-            heroSpan.className = "hero-name"
-
-            if (heroIcon !== "") {
-                const heroImg = document.createElement("img")
-                heroImg.src = heroIcon
-                heroImg.alt = heroName
-                heroImg.onerror = function () {
-                    this.style.display = "none"
-                }
-                heroSpan.appendChild(heroImg)
-            }
-
-            const heroText = document.createElement("span")
-            heroText.textContent = heroName
-            heroSpan.appendChild(heroText)
-
-            const kdaSpan = document.createElement("span")
-            kdaSpan.className = "kda"
-            kdaSpan.textContent = match.kills + "/" + match.deaths + "/" + match.assists
-
-            const resultSpan = document.createElement("span")
-            resultSpan.className = "result " + resultClass
-            resultSpan.textContent = resultText
-
-            summary.appendChild(heroSpan)
-            summary.appendChild(kdaSpan)
-            summary.appendChild(resultSpan)
-
-            const detailsContent = document.createElement("div")
-            detailsContent.className = "match-details"
-            detailsContent.dataset.loaded = "false"
-
-            const matchId = match.match_id
-            const playerSlot = match.player_slot
-
-            item.appendChild(summary)
-            item.appendChild(detailsContent)
-
-            item.addEventListener("toggle", function () {
-                if (item.open && detailsContent.dataset.loaded === "false") {
-                    detailsContent.dataset.loaded = "true"
-                    loadMatchDetails(matchId, detailsContent, playerSlot)
-                }
-            })
-
-            matchList.appendChild(item)
-        }
-    } else {
-        const noMatches = document.createElement("p")
-        noMatches.textContent = "Матчей не найдено"
-        matchList.appendChild(noMatches)
+    let color = "#4caf50";
+    if (winrate < 50) {
+        color = "#f44336";
     }
 
-    modalContent.appendChild(matchList)
+    const box = document.createElement("div");
+    box.className = "winrate-info";
+
+    const chartDiv = document.createElement("div");
+    chartDiv.className = "winrate-chart";
+    chartDiv.id = "winrate-chart-" + Date.now();
+    box.appendChild(chartDiv);
+
+    const sub = document.createElement("div");
+    sub.className = "winrate-sub";
+    sub.textContent = "Побед: " + wins + " • Поражений: " + loses + " • Всего: " + total;
+    box.appendChild(sub);
+
+    modalContent.appendChild(box);
+
+    renderWinrateChart(chartDiv.id, winrate, color);
+}
+
+function renderRank(profile) {
+    const rankBox = document.createElement("div");
+    rankBox.className = "rank-info";
+
+    const rankTier = profile.rank_tier;
+
+    if (!rankTier) {
+        const noRank = document.createElement("div");
+        noRank.textContent = "Ранг: не откалиброван";
+        rankBox.appendChild(noRank);
+        modalContent.appendChild(rankBox);
+        return;
+    }
+
+    const rankNumber = Math.floor(rankTier / 10);
+    const stars = rankTier % 10;
+    const rankName = rankNames[rankNumber] || "Неизвестный ранг";
+
+    const rankImage = document.createElement("img");
+    rankImage.src = rankName + ".png";
+    rankImage.alt = "Ранг";
+    rankImage.onerror = function () {
+        this.style.display = "none";
+    };
+    rankBox.appendChild(rankImage);
+
+    const text = document.createElement("div");
+    const label = document.createElement("strong");
+    label.textContent = "Ранг: ";
+    text.appendChild(label);
+    text.appendChild(document.createTextNode(rankName + " (" + stars + "★)"));
+    rankBox.appendChild(text);
+
+    modalContent.appendChild(rankBox);
 }
 
 function renderTopHeroes(heroStats) {
-    if (!Array.isArray(heroStats) || heroStats.length === 0) {
-        return
-    }
-
-    const sorted = heroStats
-        .filter(function (h) {
-            return h.games > 0 && heroes[h.hero_id]
-        })
-        .sort(function (a, b) {
-            return b.games - a.games
-        })
-        .slice(0, 5)
-
-    if (sorted.length === 0) {
-        return
-    }
-
-    const box = document.createElement("div")
-    box.className = "top-heroes-info"
-
-    const title = document.createElement("h3")
-    title.textContent = "Топ героев"
-    box.appendChild(title)
-
-    const list = document.createElement("div")
-    list.className = "top-heroes-list"
-
-    for (let i = 0; i < sorted.length; i++) {
-        const stat = sorted[i]
-        const hero = heroes[stat.hero_id]
-        const games = stat.games
-        const wins = stat.win || 0
-        const winRate = games > 0 ? (wins / games) * 100 : 0
-        const isBad = winRate < 50
-        const color = isBad ? "#f44336" : "#4caf50"
-
-        const row = document.createElement("div")
-        row.className = "top-hero-row"
-
-        const img = document.createElement("img")
-        img.src = hero.icon
-        img.alt = hero.name
-        img.onerror = function () {
-            this.style.display = "none"
+    const filtered = [];
+    for (let i = 0; i < heroStats.length; i++) {
+        const stat = heroStats[i];
+        if (stat.games > 0 && heroes[stat.hero_id]) {
+            filtered.push(stat);
         }
-        row.appendChild(img)
-
-        const nameSpan = document.createElement("span")
-        nameSpan.className = "top-hero-name"
-        nameSpan.textContent = hero.name
-        row.appendChild(nameSpan)
-
-        const gamesSpan = document.createElement("span")
-        gamesSpan.className = "top-hero-games"
-        gamesSpan.textContent = games + " игр"
-        row.appendChild(gamesSpan)
-
-        const rateSpan = document.createElement("span")
-        rateSpan.className = "top-hero-rate"
-        rateSpan.style.color = color
-        rateSpan.textContent = winRate.toFixed(1) + "%"
-        row.appendChild(rateSpan)
-
-        list.appendChild(row)
     }
 
-    box.appendChild(list)
-    modalContent.appendChild(box)
+    filtered.sort(function (a, b) {
+        return b.games - a.games;
+    });
+
+    const top = filtered.slice(0, 5);
+
+    if (top.length === 0) {
+        return;
+    }
+
+    const box = document.createElement("div");
+    box.className = "top-heroes-info";
+
+    const title = document.createElement("h3");
+    title.textContent = "Топ героев";
+    box.appendChild(title);
+
+    const list = document.createElement("div");
+    list.className = "top-heroes-list";
+
+    for (let i = 0; i < top.length; i++) {
+        const stat = top[i];
+        const hero = heroes[stat.hero_id];
+        const wins = stat.win || 0;
+        const winrate = (wins / stat.games) * 100;
+
+        let color = "#4caf50";
+        if (winrate < 50) {
+            color = "#f44336";
+        }
+
+        const row = document.createElement("div");
+        row.className = "top-hero-row";
+
+        const icon = document.createElement("img");
+        icon.src = hero.icon;
+        icon.onerror = function () {
+            this.style.display = "none";
+        };
+        row.appendChild(icon);
+
+        const name = document.createElement("span");
+        name.className = "top-hero-name";
+        name.textContent = hero.name;
+        row.appendChild(name);
+
+        const games = document.createElement("span");
+        games.className = "top-hero-games";
+        games.textContent = stat.games + " игр";
+        row.appendChild(games);
+
+        const rate = document.createElement("span");
+        rate.className = "top-hero-rate";
+        rate.style.color = color;
+        rate.textContent = winrate.toFixed(1) + "%";
+        row.appendChild(rate);
+
+        list.appendChild(row);
+    }
+
+    box.appendChild(list);
+    modalContent.appendChild(box);
+}
+
+function renderRecentMatches(matches) {
+    const title = document.createElement("h3");
+    title.textContent = "Последние матчи";
+    modalContent.appendChild(title);
+
+    const list = document.createElement("div");
+    list.className = "match-list";
+
+    if (!matches || matches.length === 0) {
+        const empty = document.createElement("p");
+        empty.textContent = "Матчей не найдено";
+        list.appendChild(empty);
+        modalContent.appendChild(list);
+        return;
+    }
+
+    const last = matches.slice(0, 10);
+
+    for (let i = 0; i < last.length; i++) {
+        const match = last[i];
+        const item = createMatchItem(match);
+        list.appendChild(item);
+    }
+
+    modalContent.appendChild(list);
+}
+
+function createMatchItem(match) {
+    const hero = heroes[match.hero_id] || {
+        name: "Герой #" + match.hero_id,
+        icon: ""
+    };
+
+    let win = false;
+    if (match.player_slot < 128) {
+        win = match.radiant_win;
+    } else {
+        win = !match.radiant_win;
+    }
+
+    const resultClass = win ? "win" : "loss";
+    const resultText = win ? "Победа" : "Поражение";
+
+    const details = document.createElement("details");
+    details.className = "match-item " + resultClass;
+
+    const summary = document.createElement("summary");
+
+    const heroNameBlock = document.createElement("span");
+    heroNameBlock.className = "hero-name";
+
+    if (hero.icon) {
+        const heroImage = document.createElement("img");
+        heroImage.src = hero.icon;
+        heroImage.onerror = function () {
+            this.style.display = "none";
+        };
+        heroNameBlock.appendChild(heroImage);
+    }
+
+    const heroNameText = document.createElement("span");
+    heroNameText.textContent = hero.name;
+    heroNameBlock.appendChild(heroNameText);
+
+    const kda = document.createElement("span");
+    kda.className = "kda";
+    kda.textContent = match.kills + "/" + match.deaths + "/" + match.assists;
+
+    const result = document.createElement("span");
+    result.className = "result " + resultClass;
+    result.textContent = resultText;
+
+    summary.appendChild(heroNameBlock);
+    summary.appendChild(kda);
+    summary.appendChild(result);
+
+    const detailsContent = document.createElement("div");
+    detailsContent.className = "match-details";
+
+    details.appendChild(summary);
+    details.appendChild(detailsContent);
+
+    details.addEventListener("toggle", function () {
+        if (!details.open) {
+            return;
+        }
+        if (detailsContent.dataset.loaded === "true") {
+            return;
+        }
+        detailsContent.dataset.loaded = "true";
+        loadMatchDetails(match.match_id, detailsContent, match.player_slot);
+    });
+
+    return details;
 }
 
 function loadMatchDetails(matchId, container, playerSlot) {
@@ -411,112 +538,323 @@ function loadMatchDetails(matchId, container, playerSlot) {
             if (!response.ok) {
                 throw new Error("Ошибка сервера");
             }
-            return response.json()
+            return response.json();
         })
         .then(function (data) {
-            container.replaceChildren()
-
-            let playerData = null
-            for (let i = 0; i < data.players.length; i++) {
-                if (data.players[i].player_slot === playerSlot) {
-                    playerData = data.players[i]
-                    break
-                }
-            }
-
-            if (!playerData) {
-                const err = document.createElement("p")
-                err.textContent = "Не удалось найти данные игрока в матче"
-                container.appendChild(err)
-                return
-            }
-
-            const rows = [
-                { label: "Длительность", value: formatDuration(data.duration) },
-                { label: "GPM", value: playerData.gold_per_min },
-                { label: "XPM", value: playerData.xp_per_min },
-                { label: "Урон по героям", value: playerData.hero_damage },
-                { label: "Урон по строениям", value: playerData.tower_damage },
-                { label: "Лечение союзников", value: playerData.hero_healing },
-                { label: "Last hits / Denies", value: playerData.last_hits + " / " + playerData.denies },
-                { label: "Нетворс", value: playerData.net_worth },
-                { label: "Уровень", value: playerData.level }
-            ]
-
-            for (let i = 0; i < rows.length; i++) {
-                const row = document.createElement("div")
-                row.className = "match-details-row"
-
-                const label = document.createElement("span")
-                label.textContent = rows[i].label
-
-                const value = document.createElement("span")
-                value.textContent = rows[i].value != null ? rows[i].value : "—"
-
-                row.appendChild(label)
-                row.appendChild(value)
-                container.appendChild(row)
-            }
-
-            const itemsWrap = document.createElement("div")
-            itemsWrap.className = "match-items-list"
-
-            const itemSlots = [
-                "item_0", "item_1", "item_2", "item_3", "item_4", "item_5"
-            ]
-
-            for (let i = 0; i < itemSlots.length; i++) {
-                const itemId = playerData[itemSlots[i]]
-                if (!itemId) {
-                    continue
-                }
-
-                const itemImg = document.createElement("img")
-                itemImg.src = "https://api.opendota.com/apps/dota2/images/items/" + getItemNameById(itemId) + "_lg.png"
-                itemImg.alt = "item"
-                itemImg.onerror = function () {
-                    this.style.display = "none"
-                }
-                itemsWrap.appendChild(itemImg)
-            }
-
-            if (itemsWrap.children.length > 0) {
-                container.appendChild(itemsWrap)
-            }
+            container.replaceChildren();
+            renderMatchDetails(data, container, playerSlot);
         })
-        .catch(function (err) {
-            console.log(err)
-            container.replaceChildren()
-            const errText = document.createElement("p")
-            errText.textContent = "Не удалось загрузить детали матча"
-            container.appendChild(errText)
+        .catch(function (error) {
+            console.log(error);
+            container.replaceChildren();
+            const errorMessage = document.createElement("p");
+            errorMessage.textContent = "Не удалось загрузить детали матча";
+            container.appendChild(errorMessage);
+        });
+}
+
+function renderMatchDetails(data, container, playerSlot) {
+    let playerData = null;
+    for (let i = 0; i < data.players.length; i++) {
+        if (data.players[i].player_slot === playerSlot) {
+            playerData = data.players[i];
+            break;
+        }
+    }
+
+    if (!playerData) {
+        const errorMessage = document.createElement("p");
+        errorMessage.textContent = "Данные игрока не найдены";
+        container.appendChild(errorMessage);
+        return;
+    }
+
+    const rows = [
+        { label: "Длительность", value: formatDuration(data.duration) },
+        { label: "GPM", value: playerData.gold_per_min },
+        { label: "XPM", value: playerData.xp_per_min },
+        { label: "Урон по героям", value: playerData.hero_damage },
+        { label: "Урон по строениям", value: playerData.tower_damage },
+        { label: "Лечение", value: playerData.hero_healing },
+        { label: "Last hits / Denies", value: playerData.last_hits + " / " + playerData.denies },
+        { label: "Нетворс", value: playerData.net_worth },
+        { label: "Уровень", value: playerData.level }
+    ];
+
+    for (let i = 0; i < rows.length; i++) {
+        const row = document.createElement("div");
+        row.className = "match-details-row";
+
+        const label = document.createElement("span");
+        label.textContent = rows[i].label;
+
+        const value = document.createElement("span");
+        if (rows[i].value !== null && rows[i].value !== undefined) {
+            value.textContent = rows[i].value;
+        } else {
+            value.textContent = "—";
+        }
+
+        row.appendChild(label);
+        row.appendChild(value);
+        container.appendChild(row);
+    }
+
+    const itemsWrap = document.createElement("div");
+    itemsWrap.className = "match-items-list";
+
+    for (let i = 0; i < 6; i++) {
+        const itemId = playerData["item_" + i];
+        if (!itemId) {
+            continue;
+        }
+        const itemImage = document.createElement("img");
+        itemImage.src = "https://api.opendota.com/apps/dota2/images/items/item_" + itemId + "_lg.png";
+        itemImage.onerror = function () {
+            this.style.display = "none";
+        };
+        itemsWrap.appendChild(itemImage);
+    }
+
+    if (itemsWrap.children.length > 0) {
+        container.appendChild(itemsWrap);
+    }
+}
+
+function openMatchModal(matchId) {
+    modalOverlay.style.display = "flex";
+    modalContent.replaceChildren();
+
+    const loading = document.createElement("p");
+    loading.textContent = "Загрузка матча...";
+    modalContent.appendChild(loading);
+
+    fetch("https://api.opendota.com/api/matches/" + matchId)
+        .then(function (response) {
+            return response.json();
         })
+        .then(function (data) {
+            renderMatch(data);
+        })
+        .catch(function (error) {
+            console.log(error);
+            modalContent.replaceChildren();
+            const errorMessage = document.createElement("p");
+            errorMessage.textContent = "Не удалось загрузить матч";
+            modalContent.appendChild(errorMessage);
+        });
+}
+
+function renderMatch(data) {
+    modalContent.replaceChildren();
+
+    const title = document.createElement("h2");
+    title.textContent = "Матч #" + data.match_id;
+    modalContent.appendChild(title);
+
+    const header = createMatchHeader(data);
+    modalContent.appendChild(header);
+
+    const radiantPlayers = [];
+    const direPlayers = [];
+
+    for (let i = 0; i < data.players.length; i++) {
+        const player = data.players[i];
+        if (player.player_slot < 128) {
+            radiantPlayers.push(player);
+        } else {
+            direPlayers.push(player);
+        }
+    }
+
+    const radiantBlock = createTeamBlock(
+        "Radiant",
+        data.radiant_win,
+        data.radiant_score || 0,
+        radiantPlayers
+    );
+    modalContent.appendChild(radiantBlock);
+
+    const direBlock = createTeamBlock(
+        "Dire",
+        !data.radiant_win,
+        data.dire_score || 0,
+        direPlayers
+    );
+    modalContent.appendChild(direBlock);
+}
+
+function createMatchHeader(data) {
+    const header = document.createElement("div");
+    header.className = "match-header";
+
+    const scoreLine = document.createElement("div");
+    scoreLine.className = "match-score-line";
+
+    const radiantName = document.createElement("span");
+    radiantName.className = "team-name radiant";
+    if (data.radiant_win) {
+        radiantName.classList.add("winner");
+    }
+    if (data.radiant_team && data.radiant_team.name) {
+        radiantName.textContent = data.radiant_team.name;
+    } else {
+        radiantName.textContent = "Radiant";
+    }
+
+    const score = document.createElement("span");
+    score.className = "score";
+    score.textContent = (data.radiant_score || 0) + " : " + (data.dire_score || 0);
+
+    const direName = document.createElement("span");
+    direName.className = "team-name dire";
+    if (!data.radiant_win) {
+        direName.classList.add("winner");
+    }
+    if (data.dire_team && data.dire_team.name) {
+        direName.textContent = data.dire_team.name;
+    } else {
+        direName.textContent = "Dire";
+    }
+
+    scoreLine.appendChild(radiantName);
+    scoreLine.appendChild(score);
+    scoreLine.appendChild(direName);
+
+    const meta = document.createElement("div");
+    meta.className = "match-meta";
+
+    let leagueName = "Public match";
+    if (data.league && data.league.name) {
+        leagueName = data.league.name;
+    }
+
+    const date = new Date(data.start_time * 1000);
+    meta.textContent = leagueName + " · " + formatDuration(data.duration) + " · " +
+        date.toLocaleDateString() + " " +
+        date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    header.appendChild(scoreLine);
+    header.appendChild(meta);
+
+    return header;
+}
+
+function createTeamBlock(teamName, win, score, players) {
+    const block = document.createElement("div");
+    block.className = "team-block";
+    if (win) {
+        block.classList.add("won");
+    }
+
+    const title = document.createElement("div");
+    title.className = "team-block-title";
+    if (win) {
+        title.classList.add("win");
+    }
+
+    let resultText = "Поражение";
+    if (win) {
+        resultText = "Победа";
+    }
+    title.textContent = teamName + " · " + resultText + " · " + score;
+    block.appendChild(title);
+
+    const playersList = document.createElement("div");
+    playersList.className = "team-players";
+
+    for (let i = 0; i < players.length; i++) {
+        const row = createMatchPlayerRow(players[i]);
+        playersList.appendChild(row);
+    }
+
+    block.appendChild(playersList);
+    return block;
+}
+
+function createMatchPlayerRow(player) {
+    const row = document.createElement("div");
+    row.className = "player-match-row";
+
+    const hero = heroes[player.hero_id];
+    let heroName = "Hero #" + player.hero_id;
+    if (hero) {
+        heroName = hero.name;
+    }
+
+    const info = document.createElement("div");
+    info.className = "pm-info";
+
+    const heroBlock = document.createElement("div");
+    heroBlock.className = "pm-hero-name";
+    heroBlock.textContent = heroName;
+
+    const playerBlock = document.createElement("div");
+    playerBlock.className = "pm-player-name";
+    playerBlock.textContent = player.personaname || "Anonymous";
+
+    info.appendChild(heroBlock);
+    info.appendChild(playerBlock);
+    row.appendChild(info);
+
+    row.appendChild(makeStat(player.kills + "/" + player.deaths + "/" + player.assists, "KDA"));
+    row.appendChild(makeStat(String(player.gold_per_min || 0), "GPM"));
+
+    let networthText = "—";
+    if (player.net_worth) {
+        networthText = Math.floor(player.net_worth / 1000) + "k";
+    }
+    row.appendChild(makeStat(networthText, "NW"));
+
+    if (player.account_id) {
+        row.style.cursor = "pointer";
+        row.addEventListener("click", function (event) {
+            event.stopPropagation();
+            openPlayerModal(player.account_id);
+        });
+    }
+
+    return row;
+}
+
+function makeStat(value, label) {
+    const stat = document.createElement("div");
+    stat.className = "pm-stat";
+
+    const statValue = document.createElement("span");
+    statValue.textContent = value;
+
+    const statLabel = document.createElement("small");
+    statLabel.textContent = label;
+
+    stat.appendChild(statValue);
+    stat.appendChild(statLabel);
+    return stat;
+}
+
+function showEmptyMessage(container, text) {
+    const message = document.createElement("p");
+    message.textContent = text;
+    container.appendChild(message);
 }
 
 function formatDuration(seconds) {
-    if (seconds == null) {
-        return "—"
+    if (seconds === null || seconds === undefined) {
+        return "—";
     }
-    const m = Math.floor(seconds / 60)
-    const s = seconds % 60
-    return m + ":" + (s < 10 ? "0" : "") + s
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+    if (rest < 10) {
+        return minutes + ":0" + rest;
+    }
+    return minutes + ":" + rest;
 }
 
-function getItemNameById(itemId) {
-    if (itemId === 0 || itemId == null) {
-        return "empty"
-    }
-    return "item_" + itemId
-}
+function renderWinrateChart(containerId, winrate, color) {
+    const root = am5.Root.new(containerId);
+    root.setThemes([am5themes_Animated.new(root)]);
 
-function renderWinrateChart(containerId, winRate, color) {
-    var root = am5.Root.new(containerId);
-
-    root.setThemes([
-        am5themes_Animated.new(root)
-    ]);
-
-    var chart = root.container.children.push(am5radar.RadarChart.new(root, {
+    const chart = root.container.children.push(am5radar.RadarChart.new(root, {
         panX: false,
         panY: false,
         wheelX: "none",
@@ -527,23 +865,23 @@ function renderWinrateChart(containerId, winRate, color) {
         radius: am5.percent(90)
     }));
 
-    var xRenderer = am5radar.AxisRendererCircular.new(root, {
+    const xRenderer = am5radar.AxisRendererCircular.new(root, {
         minGridDistance: 30,
         visible: false
     });
 
-    var xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
+    const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
         max: 100,
         min: 0,
         strictMinMax: true,
         renderer: xRenderer
     }));
 
-    var yRenderer = am5radar.AxisRendererRadial.new(root, {
+    const yRenderer = am5radar.AxisRendererRadial.new(root, {
         visible: false
     });
 
-    var yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
+    const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
         categoryField: "category",
         renderer: yRenderer
     }));
@@ -552,7 +890,7 @@ function renderWinrateChart(containerId, winRate, color) {
         { category: "Winrate" }
     ]);
 
-    var bgSeries = chart.series.push(am5radar.RadarColumnSeries.new(root, {
+    const bg = chart.series.push(am5radar.RadarColumnSeries.new(root, {
         name: "Background",
         xAxis: xAxis,
         yAxis: yAxis,
@@ -561,17 +899,17 @@ function renderWinrateChart(containerId, winRate, color) {
         columnWidth: 1
     }));
 
-    bgSeries.columns.template.setAll({
+    bg.columns.template.setAll({
         fill: am5.color(0x3a3a3a),
         strokeOpacity: 0,
         cornerRadius: 5
     });
 
-    bgSeries.data.setAll([
+    bg.data.setAll([
         { category: "Winrate", full: 100 }
     ]);
 
-    var fgSeries = chart.series.push(am5radar.RadarColumnSeries.new(root, {
+    const fg = chart.series.push(am5radar.RadarColumnSeries.new(root, {
         name: "Winrate",
         xAxis: xAxis,
         yAxis: yAxis,
@@ -580,19 +918,25 @@ function renderWinrateChart(containerId, winRate, color) {
         columnWidth: 1
     }));
 
-    fgSeries.columns.template.setAll({
+    fg.columns.template.setAll({
         fill: am5.color(color),
         strokeOpacity: 0,
         cornerRadius: 5,
         tooltipText: "{value}%"
     });
 
-    fgSeries.data.setAll([
-        { category: "Winrate", value: winRate }
+    fg.data.setAll([
+        { category: "Winrate", value: winrate }
     ]);
 
-    chart.plotContainer.children.push(am5.Label.new(root, {
-        text: winRate.toFixed(2) + "%",
+    chart.plotContainer.children.push(am5Label(root, winrate, color));
+
+    chart.appear(1000, 100);
+}
+
+function am5Label(root, winrate, color) {
+    return am5.Label.new(root, {
+        text: winrate.toFixed(2) + "%",
         fontSize: 28,
         fontWeight: "bold",
         fill: am5.color(color),
@@ -600,307 +944,263 @@ function renderWinrateChart(containerId, winRate, color) {
         centerY: am5.percent(50),
         x: am5.percent(50),
         y: am5.percent(50)
-    }));
-
-    chart.appear(1000, 100);
-
-    return root;
+    });
 }
 
-modalClose.onclick = function () {
-    modal.style.display = "none"
-    modalContent.replaceChildren()
-}
+modalCloseButton.addEventListener("click", function () {
+    closePlayerModal();
+});
 
-modal.onclick = function (event) {
-    if (event.target === modal) {
-        modal.style.display = "none"
-        modalContent.replaceChildren()
+modalOverlay.addEventListener("click", function (event) {
+    if (event.target === modalOverlay) {
+        closePlayerModal();
     }
+});
+
+function closePlayerModal() {
+    modalOverlay.style.display = "none";
+    modalContent.replaceChildren();
 }
 
-document.onkeydown = function (event) {
-    if (event.key === "Escape" && modal.style.display === "flex") {
-        modal.style.display = "none"
-        modalContent.replaceChildren()
+function loadUsers() {
+    const raw = localStorage.getItem("users");
+    if (!raw) {
+        return {};
     }
-}
-
-function getUsers() {
     try {
-        return JSON.parse(localStorage.getItem("users") || "{}")
-    } catch (e) {
-        return {}
+        return JSON.parse(raw);
+    } catch (error) {
+        return {};
     }
 }
 
 function saveUsers(users) {
-    localStorage.setItem("users", JSON.stringify(users))
+    localStorage.setItem("users", JSON.stringify(users));
 }
 
 function getCurrentUser() {
-    return localStorage.getItem("currentUser") || ""
+    return localStorage.getItem("currentUser") || "";
 }
 
 function setCurrentUser(name) {
     if (name) {
-        localStorage.setItem("currentUser", name)
+        localStorage.setItem("currentUser", name);
     } else {
-        localStorage.removeItem("currentUser")
+        localStorage.removeItem("currentUser");
     }
 }
 
-const singInButton = document.createElement('button')
-singInButton.classList.add('singInButton')
-document.body.append(singInButton)
-singInButton.textContent = "Sing in"
+const singInButton = document.createElement("button");
+singInButton.classList.add("singInButton");
+singInButton.textContent = "Sing in";
+document.body.append(singInButton);
 
-const logInButton = document.createElement('button')
-logInButton.classList.add('logInButton')
-document.body.append(logInButton)
-logInButton.textContent = "Log in"
+const logInButton = document.createElement("button");
+logInButton.classList.add("logInButton");
+logInButton.textContent = "Log in";
+document.body.append(logInButton);
 
-const signInModal = document.createElement("div")
-signInModal.className = "modal-overlay"
-signInModal.id = "signInModal"
-signInModal.style.display = "none"
+const signInModal = createAuthModal("Регистрация", "Зарегистрироваться");
+const logInModal = createAuthModal("Вход", "Войти");
 
-const signInWindow = document.createElement("div")
-signInWindow.className = "modal-window auth-window"
+function createAuthModal(titleText, submitText) {
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.style.display = "none";
 
-const signInClose = document.createElement("span")
-signInClose.className = "modal-close"
-signInClose.textContent = "×"
-signInClose.id = "signInClose"
+    const windowEl = document.createElement("div");
+    windowEl.className = "modal-window auth-window";
 
-const signInTitle = document.createElement("h2")
-signInTitle.textContent = "Регистрация"
+    const closeButton = document.createElement("span");
+    closeButton.className = "modal-close";
+    closeButton.textContent = "×";
 
-const signInText1 = document.createElement("p")
-signInText1.textContent = "Введите ник"
-signInText1.classList.add("singInText")
+    const title = document.createElement("h2");
+    title.textContent = titleText;
 
-const signInName = document.createElement("input")
-signInName.classList.add("singInInput")
-signInName.type = "text"
-signInName.placeholder = "Ник"
+    const nameLabel = document.createElement("p");
+    nameLabel.textContent = "Введите ник";
+    nameLabel.classList.add("singInText");
 
-const signInText2 = document.createElement("p")
-signInText2.textContent = "Введите пароль"
-signInText2.classList.add("singInText")
+    const nameInput = document.createElement("input");
+    nameInput.classList.add("singInInput");
+    nameInput.type = "text";
+    nameInput.placeholder = "Ник";
 
-const signInPassword = document.createElement("input")
-signInPassword.classList.add("singInInput")
-signInPassword.type = "password"
-signInPassword.placeholder = "Пароль"
+    const passLabel = document.createElement("p");
+    passLabel.textContent = "Введите пароль";
+    passLabel.classList.add("singInText");
 
-const signInSubmit = document.createElement("button")
-signInSubmit.textContent = "Зарегистрироваться"
-signInSubmit.classList.add("auth-button")
+    const passInput = document.createElement("input");
+    passInput.classList.add("singInInput");
+    passInput.type = "password";
+    passInput.placeholder = "Пароль";
 
-const signInMessage = document.createElement("p")
-signInMessage.classList.add("auth-message")
+    const submit = document.createElement("button");
+    submit.classList.add("auth-button");
+    submit.textContent = submitText;
 
-signInWindow.appendChild(signInClose)
-signInWindow.appendChild(signInTitle)
-signInWindow.appendChild(signInText1)
-signInWindow.appendChild(signInName)
-signInWindow.appendChild(signInText2)
-signInWindow.appendChild(signInPassword)
-signInWindow.appendChild(signInSubmit)
-signInWindow.appendChild(signInMessage)
-signInModal.appendChild(signInWindow)
-document.body.appendChild(signInModal)
+    const message = document.createElement("p");
+    message.classList.add("auth-message");
 
-signInClose.onclick = function () {
-    signInModal.style.display = "none"
+    windowEl.appendChild(closeButton);
+    windowEl.appendChild(title);
+    windowEl.appendChild(nameLabel);
+    windowEl.appendChild(nameInput);
+    windowEl.appendChild(passLabel);
+    windowEl.appendChild(passInput);
+    windowEl.appendChild(submit);
+    windowEl.appendChild(message);
+    overlay.appendChild(windowEl);
+    document.body.appendChild(overlay);
+
+    closeButton.addEventListener("click", function () {
+        overlay.style.display = "none";
+    });
+
+    overlay.addEventListener("click", function (event) {
+        if (event.target === overlay) {
+            overlay.style.display = "none";
+        }
+    });
+
+    return {
+        root: overlay,
+        nameInput: nameInput,
+        passInput: passInput,
+        submitButton: submit,
+        messageText: message
+    };
 }
 
-signInModal.onclick = function (event) {
-    if (event.target === signInModal) {
-        signInModal.style.display = "none"
-    }
-}
-
-signInSubmit.onclick = function () {
-    const name = signInName.value.trim()
-    const pass = signInPassword.value
+signInModal.submitButton.addEventListener("click", function () {
+    const name = signInModal.nameInput.value.trim();
+    const pass = signInModal.passInput.value;
 
     if (name === "" || pass === "") {
-        signInMessage.textContent = "Заполните все поля"
-        return
+        signInModal.messageText.textContent = "Заполните все поля";
+        return;
     }
 
-    const users = getUsers()
+    const users = loadUsers();
 
     if (users[name] !== undefined) {
-        signInMessage.textContent = "Такой пользователь уже существует"
-        return
+        signInModal.messageText.textContent = "Такой пользователь уже существует";
+        return;
     }
 
-    users[name] = pass
-    saveUsers(users)
-    setCurrentUser(name)
+    users[name] = pass;
+    saveUsers(users);
+    setCurrentUser(name);
 
-    signInMessage.textContent = "Регистрация успешна"
+    signInModal.messageText.textContent = "Регистрация успешна";
+
     setTimeout(function () {
-        signInModal.style.display = "none"
-        updateAuthButtons()
-    }, 700)
-}
+        signInModal.root.style.display = "none";
+        updateAuthButtons();
+    }, 700);
+});
 
-signInPassword.onkeydown = function (event) {
+signInModal.passInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") {
-        signInSubmit.click()
+        signInModal.submitButton.click();
     }
-}
+});
 
-const logInModal = document.createElement("div")
-logInModal.className = "modal-overlay"
-logInModal.id = "logInModal"
-logInModal.style.display = "none"
-
-const logInWindow = document.createElement("div")
-logInWindow.className = "modal-window auth-window"
-
-const logInClose = document.createElement("span")
-logInClose.className = "modal-close"
-logInClose.textContent = "×"
-logInClose.id = "logInClose"
-
-const logInTitle = document.createElement("h2")
-logInTitle.textContent = "Вход"
-
-const logInText1 = document.createElement("p")
-logInText1.textContent = "Введите ник"
-logInText1.classList.add("singInText")
-
-const logInName = document.createElement("input")
-logInName.classList.add("singInInput")
-logInName.type = "text"
-logInName.placeholder = "Ник"
-
-const logInText2 = document.createElement("p")
-logInText2.textContent = "Введите пароль"
-logInText2.classList.add("singInText")
-
-const logInPassword = document.createElement("input")
-logInPassword.classList.add("singInInput")
-logInPassword.type = "password"
-logInPassword.placeholder = "Пароль"
-
-const logInSubmit = document.createElement("button")
-logInSubmit.textContent = "Войти"
-logInSubmit.classList.add("auth-button")
-
-const logInMessage = document.createElement("p")
-logInMessage.classList.add("auth-message")
-
-logInWindow.appendChild(logInClose)
-logInWindow.appendChild(logInTitle)
-logInWindow.appendChild(logInText1)
-logInWindow.appendChild(logInName)
-logInWindow.appendChild(logInText2)
-logInWindow.appendChild(logInPassword)
-logInWindow.appendChild(logInSubmit)
-logInWindow.appendChild(logInMessage)
-logInModal.appendChild(logInWindow)
-document.body.appendChild(logInModal)
-
-logInClose.onclick = function () {
-    logInModal.style.display = "none"
-}
-
-logInModal.onclick = function (event) {
-    if (event.target === logInModal) {
-        logInModal.style.display = "none"
-    }
-}
-
-logInSubmit.onclick = function () {
-    const name = logInName.value.trim()
-    const pass = logInPassword.value
+logInModal.submitButton.addEventListener("click", function () {
+    const name = logInModal.nameInput.value.trim();
+    const pass = logInModal.passInput.value;
 
     if (name === "" || pass === "") {
-        logInMessage.textContent = "Заполните все поля"
-        return
+        logInModal.messageText.textContent = "Заполните все поля";
+        return;
     }
 
-    const users = getUsers()
+    const users = loadUsers();
 
     if (users[name] === undefined) {
-        logInMessage.textContent = "Пользователь не найден"
-        return
+        logInModal.messageText.textContent = "Пользователь не найден";
+        return;
     }
 
     if (users[name] !== pass) {
-        logInMessage.textContent = "Неверный пароль"
-        return
+        logInModal.messageText.textContent = "Неверный пароль";
+        return;
     }
 
-    setCurrentUser(name)
-    logInMessage.textContent = "Вход выполнен"
+    setCurrentUser(name);
+    logInModal.messageText.textContent = "Вход выполнен";
+
     setTimeout(function () {
-        logInModal.style.display = "none"
-        updateAuthButtons()
-    }, 700)
-}
+        logInModal.root.style.display = "none";
+        updateAuthButtons();
+    }, 700);
+});
 
-logInPassword.onkeydown = function (event) {
+logInModal.passInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") {
-        logInSubmit.click()
+        logInModal.submitButton.click();
     }
-}
+});
+
+singInButton.addEventListener("click", function () {
+    if (getCurrentUser()) {
+        return;
+    }
+    signInModal.nameInput.value = "";
+    signInModal.passInput.value = "";
+    signInModal.messageText.textContent = "";
+    signInModal.root.style.display = "flex";
+});
+
+logInButton.addEventListener("click", function () {
+    if (getCurrentUser()) {
+        setCurrentUser(null);
+        updateAuthButtons();
+        return;
+    }
+    logInModal.nameInput.value = "";
+    logInModal.passInput.value = "";
+    logInModal.messageText.textContent = "";
+    logInModal.root.style.display = "flex";
+});
 
 function updateAuthButtons() {
-    const user = getCurrentUser()
+    const user = getCurrentUser();
 
     if (user) {
-        singInButton.textContent = user
-        singInButton.style.width = "auto"
-        singInButton.style.minWidth = "90px"
-        singInButton.style.padding = "0 12px"
-        singInButton.onclick = function () {}
+        singInButton.textContent = user;
+        singInButton.style.width = "auto";
+        singInButton.style.minWidth = "90px";
+        singInButton.style.padding = "0 12px";
 
-        logInButton.textContent = "Log out"
-        logInButton.onclick = function () {
-            setCurrentUser(null)
-            updateAuthButtons()
-        }
-
-        logInButton.style.right = (15 + singInButton.offsetWidth + 10) + "px"
+        logInButton.textContent = "Log out";
+        logInButton.style.right = (15 + singInButton.offsetWidth + 10) + "px";
     } else {
-        singInButton.textContent = "Sign in"
-        singInButton.style.width = "90px"
-        singInButton.style.minWidth = ""
-        singInButton.style.padding = ""
-        singInButton.onclick = function () {
-            signInName.value = ""
-            signInPassword.value = ""
-            signInMessage.textContent = ""
-            signInModal.style.display = "flex"
-        }
+        singInButton.textContent = "Sign in";
+        singInButton.style.width = "90px";
+        singInButton.style.minWidth = "";
+        singInButton.style.padding = "";
 
-        logInButton.textContent = "Log in"
-        logInButton.style.right = "115px"
-        logInButton.onclick = function () {
-            logInName.value = ""
-            logInPassword.value = ""
-            logInMessage.textContent = ""
-            logInModal.style.display = "flex"
-        }
+        logInButton.textContent = "Log in";
+        logInButton.style.right = "115px";
     }
 }
 
-updateAuthButtons()
+updateAuthButtons();
 
 document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") {
-        if (signInModal.style.display === "flex") {
-            signInModal.style.display = "none"
-        }
-        if (logInModal.style.display === "flex") {
-            logInModal.style.display = "none"
-        }
+    if (event.key !== "Escape") {
+        return;
     }
-})
+    if (modalOverlay.style.display === "flex") {
+        closePlayerModal();
+        return;
+    }
+    if (signInModal.root.style.display === "flex") {
+        signInModal.root.style.display = "none";
+    }
+    if (logInModal.root.style.display === "flex") {
+        logInModal.root.style.display = "none";
+    }
+});
